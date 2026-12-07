@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `manage_supertypes=False` to sample explicitly configured supertypes
+  independently in Phantom, finite-state-machine and Stackelberg environments,
+  while retaining shared sampling by default.
+
 ## Version 2.2.0 (2023-12-05)
 
 - Ensure a checkpoint is taken at the end of a training run when using RLlib and the

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from gymnasium.utils import seeding
@@ -15,6 +16,10 @@ from .views import AgentView, EnvView
 class PhantomEnv:
     """
     Base Phantom environment.
+
+    By default, shared supertype samplers are sampled once per environment reset.
+    Set ``manage_supertypes=False`` to sample independently for each agent and the
+    environment. This option applies to explicitly configured supertypes.
 
     This class follows the gym/gymnasium environment and step paradigm. It does not
     inherit from ``gym.Env`` as the API is different due to being a multi-agent
@@ -53,6 +58,7 @@ class PhantomEnv:
         network: Optional[Network] = None,
         env_supertype: Optional[Supertype] = None,
         agent_supertypes: Optional[Mapping[AgentID, Supertype]] = None,
+        manage_supertypes: bool = True,
     ) -> None:
         self.network = network or Network()
         self._current_step = 0
@@ -82,12 +88,20 @@ class PhantomEnv:
             elif hasattr(entity, "Supertype"):
                 assert isinstance(supertype, entity.Supertype)
 
+            # Keep the sampling policy local without cloning sampler state.
+            if not manage_supertypes:
+                supertype = replace(supertype)
+
             # Extract samplers from env supertype dict
             for value in supertype.__dict__.values():
-                if isinstance(value, Sampler) and value not in self._samplers:
+                if (
+                    manage_supertypes
+                    and isinstance(value, Sampler)
+                    and value not in self._samplers
+                ):
                     self._samplers.append(value)
 
-            supertype._managed = True
+            supertype._managed = manage_supertypes
             return supertype
 
         if env_supertype is not None:

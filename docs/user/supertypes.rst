@@ -134,3 +134,39 @@ scenarios such as varying the stochastic network connectivity probabilities:
             super().__init__(
                 num_steps=10, network=network, env_supertype=env_supertype, **kwargs
             )
+
+Choosing shared or independent samples
+--------------------------------------
+
+By default, an environment samples each distinct sampler once at construction and
+once per reset. Agents using that same sampler receive the same sampled value.
+This also allows a parameter to be shared with the environment supertype.
+
+Pass ``manage_supertypes=False`` to ``PhantomEnv``, ``FiniteStateMachineEnv`` or
+``StackelbergEnv`` to sample independently whenever each agent or environment
+supertype is sampled. For example, two agents can use the same template while
+receiving separate draws:
+
+.. code-block:: python
+
+    shared = SimpleAgent.Supertype(
+        skill_weight=ph.utils.samplers.UniformFloatSampler(0.0, 1.0)
+    )
+    env = ph.PhantomEnv(
+        num_steps=10,
+        network=ph.Network([SimpleAgent("a1"), SimpleAgent("a2")]),
+        agent_supertypes={"a1": shared, "a2": shared},
+        manage_supertypes=False,
+    )
+    env.reset()
+
+Independent sampling applies to the explicitly supplied ``env_supertype`` and
+``agent_supertypes``, including their dictionary forms. Fixed fields are unchanged.
+The environment does not pre-sample these samplers: each consumer draws its own
+value. Independent draws can still produce equal values, depending on the sampler.
+
+Unmanaged templates are shallow-copied so selecting independent sampling does not
+change the sampling policy of another environment that uses the original template.
+The sampler objects themselves remain shared, so independent consumers advance
+the same sampler sequence. To use separate sampler sequences, supply separate
+sampler instances.
