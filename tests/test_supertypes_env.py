@@ -185,3 +185,131 @@ def test_env_type_passed_to_agent():
     env.step({})
 
     assert env["a1"].param == 3.0
+
+
+@pytest.mark.parametrize("as_dict", [False, True])
+def test_shared_sampler_can_be_sampled_independently(as_dict):
+    sampler = IncrementingSampler(0)
+    template = MockStrategicAgent.Supertype(type_value=sampler)
+    values = {"type_value": sampler} if as_dict else template
+    env = ph.PhantomEnv(
+        2,
+        ph.Network([MockStrategicAgent("a1"), MockStrategicAgent("a2")]),
+        agent_supertypes={"a1": values, "a2": values},
+        manage_supertypes=False,
+    )
+    assert env._samplers == []
+    assert env["a1"].supertype.type_value is sampler
+    assert env["a2"].supertype.type_value is sampler
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [1, 2]
+    env.reset()
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [3, 4]
+    env.reset()
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [5, 6]
+    assert template._managed is False
+
+
+def test_default_sampling_still_shares_values():
+    sampler = IncrementingSampler(0)
+    template = MockStrategicAgent.Supertype(type_value=sampler)
+    env = ph.PhantomEnv(
+        2,
+        ph.Network([MockStrategicAgent("a1"), MockStrategicAgent("a2")]),
+        agent_supertypes={"a1": template, "a2": template},
+    )
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [1, 1]
+    env.reset()
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [2, 2]
+
+
+@pytest.mark.parametrize("independent_first", [False, True])
+def test_independent_environment_does_not_change_managed_template(independent_first):
+    sampler = IncrementingSampler(0)
+    template = MockStrategicAgent.Supertype(type_value=sampler)
+
+    def make_env(managed):
+        return ph.PhantomEnv(
+            2,
+            ph.Network([MockStrategicAgent("a1"), MockStrategicAgent("a2")]),
+            agent_supertypes={"a1": template, "a2": template},
+            manage_supertypes=managed,
+        )
+
+    first = make_env(not independent_first)
+    second = make_env(independent_first)
+    managed, independent = (second, first) if independent_first else (first, second)
+    managed.reset()
+    assert managed["a1"].type.type_value == managed["a2"].type.type_value
+    independent.reset()
+    assert independent["a1"].type.type_value != independent["a2"].type.type_value
+    assert template._managed is True
+
+
+def test_environment_and_agents_can_sample_shared_sampler_independently():
+    class SamplingEnv(ph.PhantomEnv):
+        @dataclass
+        class Supertype(ph.Supertype):
+            type_value: float
+
+    sampler = IncrementingSampler(0)
+    env = SamplingEnv(
+        2,
+        ph.Network([MockStrategicAgent("a1"), MockStrategicAgent("a2")]),
+        env_supertype={"type_value": sampler},
+        agent_supertypes={aid: {"type_value": sampler} for aid in ("a1", "a2")},
+        manage_supertypes=False,
+    )
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [1, 2]
+    env.reset()
+    assert env.env_type.type_value == 3
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [4, 5]
+
+
+@pytest.mark.parametrize("kind", ["fsm", "stackelberg"])
+def test_derived_environments_forward_sampling_policy(kind):
+    network = ph.Network([MockStrategicAgent("a1"), MockStrategicAgent("a2")])
+    sampler = IncrementingSampler(0)
+    template = MockStrategicAgent.Supertype(type_value=sampler)
+    kwargs = {
+        "num_steps": 2,
+        "network": network,
+        "manage_supertypes": False,
+        "agent_supertypes": {"a1": template, "a2": template},
+    }
+    if kind == "fsm":
+        env = ph.FiniteStateMachineEnv(
+            initial_stage="one",
+            stages=[ph.FSMStage("one", ["a1", "a2"], next_stages=["one"])],
+            **kwargs,
+        )
+    else:
+        env = ph.StackelbergEnv(leader_agents=["a1"], follower_agents=["a2"], **kwargs)
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [1, 2]
+    env.reset()
+    assert [env[aid].type.type_value for aid in ("a1", "a2")] == [3, 4]
+
+
+@pytest.mark.parametrize("independent_first", [False, True])
+def test_environment_template_isolated_between_sampling_modes(independent_first):
+    class SamplingEnv(ph.PhantomEnv):
+        @dataclass
+        class Supertype(ph.Supertype):
+            type_value: float
+
+    template = SamplingEnv.Supertype(IncrementingSampler(0))
+
+    def make_env(managed):
+        return SamplingEnv(2, env_supertype=template, manage_supertypes=managed)
+
+    first = make_env(not independent_first)
+    second = make_env(independent_first)
+    managed, independent = (second, first) if independent_first else (first, second)
+    assert template._managed is True
+    assert managed.env_supertype is template
+    assert independent.env_supertype is not template
+    managed.reset()
+    before = managed.env_type.type_value
+    independent.reset()
+    assert independent.env_type.type_value == before + 1
+    managed.reset()
+    assert managed.env_type.type_value == before + 2

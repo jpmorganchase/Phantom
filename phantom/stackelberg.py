@@ -26,6 +26,9 @@ class StackelbergEnv(PhantomEnv):
         agent_supertypes: Optional mapping of agent IDs to Supertype class instances. If
             these are set, each supertype will be sampled from and the :attr:`type`
             property set on the related agent with every call to :meth:`reset()`.
+        manage_supertypes: If True (default), shared samplers are sampled once per
+            environment reset. If False, explicitly configured supertypes sample
+            independently for each agent and the environment.
     """
 
     def __init__(
@@ -36,8 +39,11 @@ class StackelbergEnv(PhantomEnv):
         follower_agents: Sequence[AgentID],
         env_supertype: Optional[Supertype] = None,
         agent_supertypes: Optional[Mapping[AgentID, Supertype]] = None,
+        manage_supertypes: bool = True,
     ) -> None:
-        super().__init__(num_steps, network, env_supertype, agent_supertypes)
+        super().__init__(
+            num_steps, network, env_supertype, agent_supertypes, manage_supertypes
+        )
 
         # Validate leader and follower agent ID lists
         for aid in leader_agents + follower_agents:

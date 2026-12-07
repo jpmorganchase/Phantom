@@ -102,6 +102,9 @@ class FiniteStateMachineEnv(PhantomEnv):
             property set on the related agent with every call to :meth:`reset()`.
         stages: List of FSM stages. FSM stages can be defined via this list or
             alternatively via the :class:`FSMStage` decorator.
+        manage_supertypes: If True (default), shared samplers are sampled once per
+            environment reset. If False, explicitly configured supertypes sample
+            independently for each agent and the environment.
     """
 
     def __init__(
@@ -116,8 +119,11 @@ class FiniteStateMachineEnv(PhantomEnv):
         agent_supertypes: Optional[Mapping[AgentID, Supertype]] = None,
         # fsm env specific:
         stages: Optional[Sequence[FSMStage]] = None,
+        manage_supertypes: bool = True,
     ) -> None:
-        super().__init__(num_steps, network, env_supertype, agent_supertypes)
+        super().__init__(
+            num_steps, network, env_supertype, agent_supertypes, manage_supertypes
+        )
 
         self._initial_stage = initial_stage
 
